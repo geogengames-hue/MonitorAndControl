@@ -201,14 +201,16 @@ public static class ScreenTimeFiles
         return "en";
     }
 
-    public static void WriteLanguage(string language)
+    /// <summary>Returns false when the folder cannot be written (a standard account: it is read-only for them).</summary>
+    public static bool WriteLanguage(string language)
     {
         try
         {
             Directory.CreateDirectory(DirectoryPath);
             WriteAtomic(LanguagePath, new { language = NormalizeLanguage(language) });
+            return true;
         }
-        catch { }
+        catch { return false; }
     }
 
     public static List<ScreenTimePolicy> ReadPolicies()

@@ -762,6 +762,17 @@ static async Task TestScreenTimeProtocol()
     var copy = await MonitorAndControl.ScreenTime.ScreenTimeProtocol.ReadAsync<MonitorAndControl.ScreenTime.ScreenTimeRequest>(stream, 16384, CancellationToken.None);
     AssertTrue(copy.UserSid == request.UserSid && copy.DailyMinutes == 180 && copy.BonusMinutes == 10, "Selected account settings must round-trip.");
     AssertTrue(copy.TicketId == request.TicketId, "Authorization must reach service through bounded protocol.");
+
+    // The language the service uses for its own messages travels in the "set-language" request.
+    using var languageStream = new MemoryStream();
+    await MonitorAndControl.ScreenTime.ScreenTimeProtocol.WriteAsync(languageStream,
+        new MonitorAndControl.ScreenTime.ScreenTimeRequest { Command = "set-language", Language = "es" }, CancellationToken.None);
+    languageStream.Position = 0;
+    var languageCopy = await MonitorAndControl.ScreenTime.ScreenTimeProtocol.ReadAsync<MonitorAndControl.ScreenTime.ScreenTimeRequest>(languageStream, 16384, CancellationToken.None);
+    AssertTrue(languageCopy.Command == "set-language" && languageCopy.Language == "es", "The language must round-trip.");
+    foreach (var unsupported in new[] { "", "xx", "../../x", "es\r\nde" })
+        AssertTrue(MonitorAndControl.ScreenTime.ScreenTimeFiles.NormalizeLanguage(unsupported) == "en", $"'{unsupported}' must fall back to English.");
+    AssertTrue(MonitorAndControl.ScreenTime.ScreenTimeFiles.NormalizeLanguage(" DE ") == "de", "A supported language is normalized.");
 }
 
 static async Task TestScreenTimeProtocolBounds()

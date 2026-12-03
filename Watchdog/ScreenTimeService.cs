@@ -529,6 +529,13 @@ internal sealed class ScreenTimeService : IDisposable
 
     private ScreenTimeReply HandleControl(ScreenTimeRequest request)
     {
+        if (request.Command == "set-language")
+        {
+            // Only the language is taken from the message; it is normalized to one of the supported languages
+            // and written by the service, because the folder is read-only for the monitored account.
+            ScreenTimeFiles.WriteLanguage(request.Language);
+            return ScreenTimeReply.Success(new { language = ScreenTimeFiles.NormalizeLanguage(request.Language) });
+        }
         if (request.Command == "pc-time-exempt")
         {
             // DeviceMon (checked by the control server) reports that an always-allowed app is in front of the
