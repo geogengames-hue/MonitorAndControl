@@ -139,6 +139,13 @@ public static class DiagnosticsService
     /// <summary>True when this (standard-user) process cannot write to its own install folder.</summary>
     public static bool IsInstallFolderProtected()
     {
+        // The SYSTEM service (which hosts the dashboard) can always write to Program Files, so the
+        // probe below says nothing there. Treat it as protected, so the dashboard never runs the
+        // built-in updater (with a source typed into the dashboard) as SYSTEM: SYSTEM updates only
+        // come from the trusted source configured by the installer.
+        if (IsSystemAccount())
+            return true;
+
         // The probe creates a file, and this is called from a polled endpoint: cache the answer
         // briefly (folder permissions only change when the app is reinstalled).
         lock (ProtectedCacheLock)
@@ -164,6 +171,19 @@ public static class DiagnosticsService
             var probe = Path.Combine(directory, ".write-test-" + Guid.NewGuid().ToString("N"));
             using (File.Create(probe, 1, FileOptions.DeleteOnClose)) { }
             return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool IsSystemAccount()
+    {
+        try
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            return identity.IsSystem;
         }
         catch
         {
