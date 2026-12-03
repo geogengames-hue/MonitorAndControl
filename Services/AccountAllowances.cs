@@ -30,7 +30,13 @@ public static class AccountAllowances
                 used[record.AppName] = used.GetValueOrDefault(record.AppName) + record.TotalSeconds;
         }
         else
+        {
             used = await db.GetUserAppUsageTodayAsync(sid);
+            // Time recorded before per-account usage existed (the day of an upgrade) counts against every account,
+            // so an upgrade never hands out a fresh allowance.
+            foreach (var (app, seconds) in await db.GetUnattributedUsageTodayAsync())
+                used[app] = used.GetValueOrDefault(app) + seconds;
+        }
 
         var bonus = await BonusForAccountAsync(db, sid);
         foreach (var rule in shared.Concat(own))

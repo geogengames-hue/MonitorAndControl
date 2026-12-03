@@ -1767,6 +1767,16 @@ static async Task TestSharedLimitsPerAccount()
         AssertTrue(benView.Max == 35 * 60, "Extra time granted to everyone reaches every account.");
 
         AssertTrue(await db.GetAppTodaySecondsAsync("Minecraft") == 25 * 60, "The app total used for one-off checks is the busiest account's time.");
+
+        // Time recorded before per-account usage existed (the day of an upgrade) counts against every account.
+        await db.SaveLimitRuleAsync(new AppLimitRule { AppName = "Roblox", DailyMaxMinutes = 30, Enabled = true });
+        await db.RecordUsageBatchAsync(new[] { ("Roblox", "roblox.exe", 20 * 60, 0) }, none);
+        await db.RecordUsageBatchAsync(new[] { ("Roblox", "roblox.exe", 5 * 60, 0) }, none, anna);
+        var roblox = (await MonitorAndControl.Services.AccountAllowances.ForAccountAsync(db, anna)).Single(a => a.App == "Roblox");
+        var robloxBen = (await MonitorAndControl.Services.AccountAllowances.ForAccountAsync(db, ben)).Single(a => a.App == "Roblox");
+        AssertTrue(roblox.Used == 25 * 60 && robloxBen.Used == 20 * 60, "Existing usage is not forgotten on upgrade: it counts against every account on top of its own.");
+        AssertTrue((await db.GetUnattributedUsageTodayAsync())["Roblox"] == 20 * 60 && !(await db.GetUnattributedUsageTodayAsync()).ContainsKey("Minecraft"),
+            "Only usage no account recorded is left unattributed.");
     }
     finally
     {

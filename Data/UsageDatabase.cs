@@ -433,6 +433,30 @@ public class UsageDatabase : IDisposable
         finally { _lock.Release(); }
     }
 
+    /// <summary>
+    /// Today's seconds per app that no account owns: the shared total minus what the accounts recorded themselves.
+    /// This is time recorded before per-account usage existed (the day of an upgrade) or without a known account.
+    /// </summary>
+    public async Task<Dictionary<string, long>> GetUnattributedUsageTodayAsync()
+    {
+        await _lock.WaitAsync();
+        try
+        {
+            var map = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = """
+                SELECT u.AppName, u.TotalSeconds - COALESCE((SELECT SUM(a.Seconds) FROM UserAppUsage a WHERE a.AppName = u.AppName AND a.Date = u.Date), 0)
+                FROM UsageRecords u WHERE u.Date = @date
+                """;
+            cmd.Parameters.AddWithValue("@date", MonitorAndControl.ScreenTime.ParentClock.Today.ToString("yyyy-MM-dd"));
+            using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync())
+                if (r.GetInt64(1) > 0) map[r.GetString(0)] = r.GetInt64(1);
+            return map;
+        }
+        finally { _lock.Release(); }
+    }
+
     /// <summary>Today's extra minutes per app that were given to one Windows account alone.</summary>
     public async Task<Dictionary<string, int>> GetUserBonusTodayAsync(string userSid)
     {
