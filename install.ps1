@@ -154,6 +154,30 @@ sc.exe create $ServiceName binPath= "`"$watchdogExe`"" start= auto obj= LocalSys
 sc.exe description $ServiceName "Restarts DeviceMon.exe if it is stopped." | Out-Null
 sc.exe failure $ServiceName reset= 60 actions= restart/5000/restart/5000/restart/5000 | Out-Null
 sc.exe failureflag $ServiceName 1 | Out-Null
+
+# --- Let the dashboard (hosted by GameHost.exe) accept connections from the LAN ---
+# Windows only prompts for a firewall rule for programs running in a user session, so a
+# service gets none and inbound traffic is blocked. The rule is only added when the remote
+# dashboard is enabled, and it is limited to the dashboard port, the Private and Domain
+# network profiles (not public Wi-Fi) and the local subnet. It is removed on uninstall.
+$dashboardPort = 5000
+$remoteEnabled = $false
+try {
+    $settings = Get-Content -LiteralPath (Join-Path $InstallDir 'appsettings.json') -Raw | ConvertFrom-Json
+    if ($null -ne $settings.DashboardPort -and $settings.DashboardPort -gt 0) { $dashboardPort = [int]$settings.DashboardPort }
+    if ($null -ne $settings.EnableRemoteDashboard) { $remoteEnabled = [bool]$settings.EnableRemoteDashboard }
+} catch { }
+
+$firewallRule = 'DeviceMon dashboard (GameHost)'
+Remove-NetFirewallRule -DisplayName $firewallRule -ErrorAction SilentlyContinue
+if ($remoteEnabled) {
+    New-NetFirewallRule -DisplayName $firewallRule -Direction Inbound -Action Allow -Protocol TCP `
+        -Program $watchdogExe -LocalPort $dashboardPort -Profile Private,Domain -RemoteAddress LocalSubnet | Out-Null
+    Write-Host "Inbound firewall rule added for port $dashboardPort (Private/Domain networks, local subnet only)."
+} else {
+    Write-Host "Remote dashboard is disabled; no inbound firewall rule added."
+}
+
 Start-Service -Name $ServiceName
 
 Write-Host ""
