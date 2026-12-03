@@ -34,7 +34,12 @@ param(
     [string]$UpdateSha256Url = '',
     [int]$AutoCheckHours = 0,
     [string]$UpdateUsername = '',
-    [string]$UpdatePassword = ''
+    [string]$UpdatePassword = '',
+
+    # Remote dashboard configuration. The remote PIN is never passed here: the Setup window
+    # sets it in-process, or it is typed at the GameHost prompt afterwards.
+    [bool]$EnableRemoteDashboard = $true,
+    [int]$DashboardPort = 5000
 )
 
 $ErrorActionPreference = 'Stop'
@@ -154,6 +159,36 @@ sc.exe create $ServiceName binPath= "`"$watchdogExe`"" start= auto obj= LocalSys
 sc.exe description $ServiceName "Restarts DeviceMon.exe if it is stopped." | Out-Null
 sc.exe failure $ServiceName reset= 60 actions= restart/5000/restart/5000/restart/5000 | Out-Null
 sc.exe failureflag $ServiceName 1 | Out-Null
+
+# --- Configure Windows Firewall for the dashboard (hosted by GameHost.exe) ---
+# Windows only prompts for a firewall rule for programs running in a user session, so a
+# service gets none and inbound traffic is blocked. The rule is only added when the remote
+# dashboard is enabled, and it is limited to the dashboard port, the Private and Domain
+# network profiles (not public Wi-Fi) and the local subnet. It is removed on uninstall.
+# Detect EnableRemoteDashboard and DashboardPort from appsettings.json if not passed explicitly
+$installedSettings = Join-Path $InstallDir 'appsettings.json'
+if (Test-Path -LiteralPath $installedSettings) {
+    try {
+        $json = Get-Content -LiteralPath $installedSettings -Raw | ConvertFrom-Json
+        if (-not $PSBoundParameters.ContainsKey('EnableRemoteDashboard') -and $null -ne $json.EnableRemoteDashboard) {
+            $EnableRemoteDashboard = [bool]$json.EnableRemoteDashboard
+        }
+        if (-not $PSBoundParameters.ContainsKey('DashboardPort') -and $null -ne $json.DashboardPort -and $json.DashboardPort -gt 0) {
+            $DashboardPort = [int]$json.DashboardPort
+        }
+    } catch { }
+}
+
+$firewallRule = 'DeviceMon dashboard (GameHost)'
+Remove-NetFirewallRule -DisplayName $firewallRule -ErrorAction SilentlyContinue
+if ($EnableRemoteDashboard) {
+    New-NetFirewallRule -DisplayName $firewallRule -Direction Inbound -Action Allow -Protocol TCP `
+        -Program $watchdogExe -LocalPort $DashboardPort -Profile Private,Domain -RemoteAddress LocalSubnet | Out-Null
+    Write-Host "Inbound firewall rule added for port $DashboardPort (Private/Domain networks, local subnet only)."
+} else {
+    Write-Host "Remote dashboard is disabled (local access only); no inbound firewall rule added."
+}
+
 Start-Service -Name $ServiceName
 
 Write-Host ""
