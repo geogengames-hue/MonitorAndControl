@@ -178,6 +178,41 @@ public static class ScreenTimeFiles
     public static string PoliciesPath => Path.Combine(DirectoryPath, "policies.json");
     public static string UsagePath => Path.Combine(DirectoryPath, "usage.json");
     public static string StatusPath => Path.Combine(DirectoryPath, "status.json");
+    public static string LanguagePath => Path.Combine(DirectoryPath, "language.json");
+
+    public static string NormalizeLanguage(string? language)
+    {
+        var value = (language ?? "en").Trim().ToLowerInvariant();
+        return value is "de" or "es" or "ru" or "fr" ? value : "en";
+    }
+
+    public static string ReadLanguage()
+    {
+        try
+        {
+            if (File.Exists(LanguagePath))
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(LanguagePath));
+                if (doc.RootElement.TryGetProperty("language", out var l) && l.GetString() is { } lang && lang.Length > 0)
+                    return NormalizeLanguage(lang);
+            }
+        }
+        catch { }
+        return "en";
+    }
+
+    /// <summary>Returns false when the folder cannot be written (a standard account: it is read-only for them).</summary>
+    public static bool WriteLanguage(string language)
+    {
+        try
+        {
+            Directory.CreateDirectory(DirectoryPath);
+            WriteAtomic(LanguagePath, new { language = NormalizeLanguage(language) });
+            return true;
+        }
+        catch { return false; }
+    }
+
     public static List<ScreenTimePolicy> ReadPolicies()
     {
         if (!File.Exists(PoliciesPath)) return new();
