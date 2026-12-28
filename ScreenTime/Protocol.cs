@@ -48,6 +48,8 @@ public sealed class ScreenTimeRequest
     public string HeartbeatUrl { get; set; } = "";
     /// <summary>For "homework-start": how long homework mode lasts.</summary>
     public int HomeworkMinutes { get; set; }
+    /// <summary>For "set-language": the dashboard language the service uses for its own messages.</summary>
+    public string Language { get; set; } = "";
     public bool Enabled { get; set; }
     public string TicketId { get; set; } = "";
     /// <summary>Remote PIN for "remote-save". Never logged and never stored in the request history.</summary>

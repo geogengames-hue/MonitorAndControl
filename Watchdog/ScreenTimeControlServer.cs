@@ -157,6 +157,7 @@ internal sealed class ScreenTimeControlServer : IDisposable
             case "program-request":
             case "program-block":
             case "pc-time-exempt":
+            case "set-language":
                 // These need no approval, but they must come from DeviceMon itself (which holds the dashboard),
                 // not from another program the child runs: otherwise an empty block list or a forged seal
                 // would be one pipe message away.
@@ -165,7 +166,7 @@ internal sealed class ScreenTimeControlServer : IDisposable
                     _log($"Refused {request.Command} from {(caller ?? "an unknown program")}: only DeviceMon may send it.");
                     return ScreenTimeReply.Failure("Only DeviceMon can do this.");
                 }
-                if (request.Command != "pc-time-exempt") _snapshot = null;
+                if (request.Command is not ("pc-time-exempt" or "set-language")) _snapshot = null;
                 // Rules for "this account" belong to whoever is calling, whatever the message says.
                 if (request.Command is "set-blocked-sites" or "program-baseline" or "program-request" or "pc-time-exempt") request.UserSid = callerSid;
                 return _handle(request);

@@ -13,6 +13,18 @@ internal static class ScreenTimeClient
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GetNamedPipeServerProcessId(Microsoft.Win32.SafeHandles.SafePipeHandle pipe, out uint processId);
 
+    /// <summary>
+    /// Makes the service use the dashboard language for its own messages. The service folder is read-only
+    /// for a standard account, so when the direct write is refused DeviceMon asks the service to write it
+    /// (the service accepts that only from DeviceMon and only a supported language).
+    /// </summary>
+    internal static async Task PublishLanguageAsync(string language)
+    {
+        if (ScreenTimeFiles.WriteLanguage(language)) return;
+        try { await SendAsync(new ScreenTimeRequest { Command = "set-language", Language = language }, CancellationToken.None); }
+        catch { /* the service keeps its previous language */ }
+    }
+
     internal static async Task<ScreenTimeReply> SendAsync(ScreenTimeRequest request, CancellationToken token)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
