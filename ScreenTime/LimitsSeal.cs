@@ -64,6 +64,8 @@ public sealed class SealedLimits
     public List<string> AlwaysAllowed { get; set; } = new();
     /// <summary>Windows accounts (SIDs) that the app limits, groups, schedule and homework app closing do not apply to.</summary>
     public List<string> ExemptAccounts { get; set; } = new();
+    /// <summary>Limits for everyone count each account's own usage instead of the whole PC's.</summary>
+    public bool SharedLimitsPerAccount { get; set; }
     /// <summary>The parent's app category choices (app name to category or "none").</summary>
     public Dictionary<string, string> Categories { get; set; } = new();
 
@@ -113,6 +115,8 @@ public sealed class SealedLimits
             .Concat(HomeworkApps.Select(h => h.ToLowerInvariant()).Distinct().Select(h => $"H|{h}"))
             .Concat(AlwaysAllowed.Select(a => a.ToLowerInvariant()).Distinct().Select(a => $"A|{a}"))
             .Concat(ExemptAccounts.Select(a => a.ToUpperInvariant()).Distinct().Select(a => $"X|{a}"))
+            // Only when on, so copies sealed before this setting existed keep their fingerprint.
+            .Concat(SharedLimitsPerAccount ? new[] { "Q|1" } : Array.Empty<string>())
             .Concat(Categories.GroupBy(c => c.Key.ToLowerInvariant()).Select(c => $"C|{c.Key}|{c.OrderBy(x => x.Value, StringComparer.Ordinal).First().Value}"))
             .Concat(AllowOnly || SafeBrowsing ? new[] { $"P|{(AllowOnly ? 1 : 0)}|{(SafeBrowsing ? 1 : 0)}" } : Array.Empty<string>())
             .Concat(Groups.Select(g => $"G|{g.Name}|{g.Minutes}|{(g.Enabled ? 1 : 0)}|" +

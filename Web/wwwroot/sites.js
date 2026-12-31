@@ -451,3 +451,37 @@ document.querySelectorAll('[data-view="limits"]').forEach(a => a.addEventListene
 setInterval(() => {
   if (document.getElementById('view-limits')?.classList.contains('active')) loadExemptAccounts();
 }, 15000);
+
+// ---- How limits set for everyone are counted: for the whole PC or for each account
+async function loadCountMode() {
+  const select = document.getElementById('count-mode');
+  if (!select || document.activeElement === select) return;
+  try {
+    const mode = await api('/api/limits/count-mode');
+    select.value = mode.perAccount ? 'account' : 'pc';
+    document.getElementById('count-mode-pending').classList.toggle('hidden', !mode.pending);
+  } catch { /* shown by the page's other loaders */ }
+}
+document.getElementById('count-mode')?.addEventListener('change', async event => {
+  const select = event.target;
+  const message = document.getElementById('count-mode-message');
+  message.classList.add('hidden');
+  try {
+    await api('/api/limits/count-mode', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ perAccount: select.value === 'account' })
+    });
+  } catch (error) {
+    let text = error.message;
+    try { text = JSON.parse(text).error || text; } catch { /* plain text */ }
+    message.textContent = t(text);
+    message.classList.remove('hidden');
+  }
+  select.blur();
+  loadCountMode();
+});
+document.querySelectorAll('[data-view="limits"]').forEach(a => a.addEventListener('click', loadCountMode));
+setInterval(() => {
+  if (document.getElementById('view-limits')?.classList.contains('active')) loadCountMode();
+}, 15000);

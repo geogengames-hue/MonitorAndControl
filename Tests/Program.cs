@@ -32,6 +32,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("App categories cover new apps and are sealed", TestAppCategories),
     ("Older databases are upgraded for per-account groups", TestGroupMembersUpgrade),
     ("App limits can belong to one Windows account", TestPerAccountLimits),
+    ("Shared limits and extra time are counted per Windows account", TestSharedLimitsPerAccount),
+    ("Shared limits count for the whole PC by default and per account on request", TestSharedLimitsCountMode),
     ("Homework mode times, plan and sealed apps", TestHomeworkMode),
     ("New programs are found once and described briefly", TestNewApps),
     ("Alerts link to the right dashboard page", TestPushLinks),
@@ -298,7 +300,7 @@ static async Task TestLimitEnforcerRehydratesExceededApps()
         DailyMaxMinutes = 1,
         Enabled = true
     });
-    await db.RecordUsageAsync("Chess", "chess.exe", 60);
+    await db.RecordUsageBatchAsync(new[] { ("Chess", "chess.exe", 60, 0) }, Array.Empty<(int GroupId, int Seconds)>(), MonitorAndControl.Services.AccountIdentity.CurrentSid);
 
     await enforcer.RehydrateExceededTodayAsync();
 
@@ -1758,6 +1760,128 @@ static async Task TestAccountUsageCase()
     {
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { }
+    }
+}
+
+static async Task TestSharedLimitsPerAccount()
+{
+    var dir = Path.Combine(Path.GetTempPath(), "DeviceMon-SharedPerAccount-Test-" + Guid.NewGuid().ToString("N"));
+    const string anna = "S-1-5-21-1-2-3-1001";
+    const string ben = "S-1-5-21-1-2-3-1002";
+    try
+    {
+        var db = new MonitorAndControl.Data.UsageDatabase(Path.Combine(dir, "monitor.db"));
+        var none = Array.Empty<(int GroupId, int Seconds)>();
+        await TurnOnPerAccountLimitsAsync(db);
+        await db.SaveLimitRuleAsync(new AppLimitRule { AppName = "Minecraft", DailyMaxMinutes = 30, Enabled = true });
+        await db.RecordUsageBatchAsync(new[] { ("Minecraft", "minecraft.exe", 25 * 60, 0) }, none, anna);
+        await db.RecordUsageBatchAsync(new[] { ("Minecraft", "minecraft.exe", 10 * 60, 0) }, none, ben);
+
+        var annaView = (await MonitorAndControl.Services.AccountAllowances.ForAccountAsync(db, anna)).Single();
+        var benView = (await MonitorAndControl.Services.AccountAllowances.ForAccountAsync(db, ben)).Single();
+        AssertTrue(annaView.Used == 25 * 60 && benView.Used == 10 * 60 && annaView.Max == 30 * 60 && benView.Max == 30 * 60,
+            "A shared limit gives each account its own allowance, counted from its own time.");
+
+        await db.AddUserBonusMinutesAsync(anna, "Minecraft", 15);
+        annaView = (await MonitorAndControl.Services.AccountAllowances.ForAccountAsync(db, anna)).Single();
+        benView = (await MonitorAndControl.Services.AccountAllowances.ForAccountAsync(db, ben)).Single();
+        AssertTrue(annaView.Max == 45 * 60 && benView.Max == 30 * 60, "Extra time granted to one account does not reach the others.");
+
+        await db.AddTodayBonusMinutesAsync("Minecraft", 5);
+        benView = (await MonitorAndControl.Services.AccountAllowances.ForAccountAsync(db, ben)).Single();
+        AssertTrue(benView.Max == 35 * 60, "Extra time granted to everyone reaches every account.");
+
+        AssertTrue(await db.GetAppTodaySecondsAsync("Minecraft") == 25 * 60, "The app total used for one-off checks is the busiest account's time.");
+
+        // Time recorded before per-account usage existed (the day of an upgrade) counts against every account.
+        await db.SaveLimitRuleAsync(new AppLimitRule { AppName = "Roblox", DailyMaxMinutes = 30, Enabled = true });
+        await db.RecordUsageBatchAsync(new[] { ("Roblox", "roblox.exe", 20 * 60, 0) }, none);
+        await db.RecordUsageBatchAsync(new[] { ("Roblox", "roblox.exe", 5 * 60, 0) }, none, anna);
+        var roblox = (await MonitorAndControl.Services.AccountAllowances.ForAccountAsync(db, anna)).Single(a => a.App == "Roblox");
+        var robloxBen = (await MonitorAndControl.Services.AccountAllowances.ForAccountAsync(db, ben)).Single(a => a.App == "Roblox");
+        AssertTrue(roblox.Used == 25 * 60 && robloxBen.Used == 20 * 60, "Existing usage is not forgotten on upgrade: it counts against every account on top of its own.");
+        AssertTrue((await db.GetUnattributedUsageTodayAsync())["Roblox"] == 20 * 60 && !(await db.GetUnattributedUsageTodayAsync()).ContainsKey("Minecraft"),
+            "Only usage no account recorded is left unattributed.");
+    }
+    finally
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { }
+    }
+}
+
+/// <summary>Per-account counting as if the parent had chosen it before today (turning it on mid-day starts tomorrow).</summary>
+static async Task TurnOnPerAccountLimitsAsync(MonitorAndControl.Data.UsageDatabase db)
+{
+    await db.SetSharedLimitsPerAccountAsync(true);
+    await db.SetSettingAsync("SharedLimitsPerAccountSince", MonitorAndControl.ScreenTime.ParentClock.Today.AddDays(-1).ToString("yyyy-MM-dd"));
+}
+
+static async Task TestSharedLimitsCountMode()
+{
+    const string anna = "S-1-5-21-1-2-3-1001";
+    const string ben = "S-1-5-21-1-2-3-1002";
+    var none = Array.Empty<(int GroupId, int Seconds)>();
+    async Task<(long Used, long Max)> View(MonitorAndControl.Data.UsageDatabase db, string sid, string app = "Roblox") =>
+        (await MonitorAndControl.Services.AccountAllowances.ForAccountAsync(db, sid)).Where(a => a.App == app).Select(a => (a.Used, a.Max)).Single();
+
+    // Default: the whole PC, the same numbers as before per-account counting existed.
+    using (var db = CreateTempDatabase())
+    {
+        AssertFalse(await db.GetSharedLimitsPerAccountAsync(), "New and upgraded installs count limits for the whole PC.");
+        await db.SaveLimitRuleAsync(new AppLimitRule { AppName = "Roblox", DailyMaxMinutes = 30, Enabled = true });
+        await db.RecordUsageBatchAsync(new[] { ("Roblox", "roblox.exe", 20 * 60, 0) }, none);
+        await db.RecordUsageBatchAsync(new[] { ("Roblox", "roblox.exe", 5 * 60, 0) }, none, anna);
+        AssertTrue(await View(db, anna) == (25 * 60, 30 * 60) && await View(db, ben) == (25 * 60, 30 * 60) && await View(db, "") == (25 * 60, 30 * 60),
+            "Whole-PC mode: 20 min unattributed + 5 min of one account is 25 min used for everyone.");
+        AssertTrue(await db.GetAppTodaySecondsAsync("Roblox") == 25 * 60, "Whole-PC mode: the one-off total is the PC's total.");
+
+        await db.AddUserBonusMinutesAsync(anna, "Roblox", 15);
+        await db.AddTodayBonusMinutesAsync("Roblox", 5);
+        AssertTrue((await View(db, anna)).Max == 35 * 60 && (await View(db, ben)).Max == 35 * 60,
+            "Whole-PC mode: only the extra time given to everyone counts, so it stays shared.");
+
+        // An account's own limit still counts that account's own time, as it always did.
+        await db.SaveUserLimitRuleAsync(new AppLimitRule { AppName = "Roblox", UserSid = anna, DailyMaxMinutes = 10, Enabled = true });
+        AssertTrue((await View(db, anna)).Used == 5 * 60, "An account's own limit counts its own time in whole-PC mode too.");
+    }
+
+    // Switching mid-day never gives an account more time than it had.
+    using (var db = CreateTempDatabase())
+    {
+        await db.SaveLimitRuleAsync(new AppLimitRule { AppName = "Roblox", DailyMaxMinutes = 60, Enabled = true });
+        await db.RecordUsageBatchAsync(new[] { ("Roblox", "roblox.exe", 20 * 60, 0) }, none, anna);
+        await db.RecordUsageBatchAsync(new[] { ("Roblox", "roblox.exe", 5 * 60, 0) }, none, ben);
+        var before = (await View(db, ben)).Used;
+        await db.SetSharedLimitsPerAccountAsync(true);
+        AssertTrue(await db.GetSharedLimitsPerAccountAsync() && !await db.IsSharedLimitsPerAccountActiveAsync(), "Turning it on mid-day waits for tomorrow.");
+        AssertTrue((await View(db, ben)).Used == before && before == 25 * 60, "Turning per-account counting on mid-day gives the second account no extra time today.");
+        await db.SetSettingAsync("SharedLimitsPerAccountSince", MonitorAndControl.ScreenTime.ParentClock.Today.AddDays(-1).ToString("yyyy-MM-dd"));
+        AssertTrue((await View(db, ben)).Used == 5 * 60 && (await View(db, anna)).Used == 20 * 60, "From the next day each account counts its own time.");
+        await db.SetSharedLimitsPerAccountAsync(false);
+        AssertTrue((await View(db, ben)).Used == 25 * 60, "Turning it off applies at once and never lowers anyone's used time.");
+    }
+
+    // The choice is part of the sealed copy.
+    var plain = new MonitorAndControl.ScreenTime.SealedLimits();
+    AssertTrue(plain.Fingerprint() == Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Array.Empty<byte>())),
+        "With the setting off the fingerprint is unchanged, so older seals still match.");
+    AssertTrue(plain.Fingerprint() != new MonitorAndControl.ScreenTime.SealedLimits { SharedLimitsPerAccount = true }.Fingerprint(),
+        "Turning the setting on changes the fingerprint.");
+    using (var db = CreateTempDatabase())
+    {
+        var sealedCopy = await db.ReadLimitsSnapshotAsync();
+        await db.SetSharedLimitsPerAccountAsync(true);
+        AssertTrue((await db.ReadLimitsSnapshotAsync()).Fingerprint() != sealedCopy.Fingerprint(), "Turning it on while limits are protected is noticed.");
+        await db.ApplyLimitsSnapshotAsync(sealedCopy);
+        AssertFalse(await db.GetSharedLimitsPerAccountAsync(), "...and undone like any other sealed change.");
+        AssertTrue((await db.ReadLimitsSnapshotAsync()).Fingerprint() == sealedCopy.Fingerprint(), "The restored database matches the seal again.");
+
+        await db.SetSharedLimitsPerAccountAsync(true);
+        var sealedOn = await db.ReadLimitsSnapshotAsync();
+        await db.SetSharedLimitsPerAccountAsync(false);
+        await db.ApplyLimitsSnapshotAsync(sealedOn);
+        AssertTrue(await db.GetSharedLimitsPerAccountAsync(), "A sealed 'for each account' choice is restored too.");
     }
 }
 

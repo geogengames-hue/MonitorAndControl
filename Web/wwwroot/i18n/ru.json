@@ -712,7 +712,9 @@
   "Tick the Windows accounts that app limits, groups, the schedule and homework mode do not apply to, for example your own. Their time is still recorded. PC Time and website rules are set separately.": "Отметьте учётные записи Windows, на которые не действуют лимиты приложений, группы, расписание и режим домашнего задания, например вашу. Их время по-прежнему записывается. Время ПК и правила для сайтов настраиваются отдельно.",
   "No Windows account is available (needs the GameHost service).": "Нет доступных учётных записей Windows (нужна служба GameHost).",
   "Everyone shares this group, or it counts only one Windows account's own time.": "Группа общая для всех или считает только собственное время одной учётной записи Windows.",
-  "The limits above add up everyone's time on this PC. A limit here counts only one Windows account's own time, so two children can each have their own allowance. It applies on top of the shared limits. Groups, schedule rules and website rules can also be set for one account (choose it in their forms). Homework mode applies to everyone.": "Лимиты выше суммируют время всех на этом ПК. Лимит здесь считает только собственное время одной учётной записи Windows, поэтому у двоих детей может быть свой запас времени. Он действует вместе с общими лимитами. Группы, правила расписания и правила для сайтов тоже можно задать для одной учётной записи (выберите её в их формах). Режим домашнего задания действует для всех.",
+  "All accounts": "Все учётные записи",
+  "Viewing account": "Отображаемая запись",
+  "Whose time the Live, Today and Limits pages show, and who receives extra time you give. All accounts shows the busiest account for each app.": "Чьё время показывают страницы «Сейчас», «Сегодня» и «Лимиты» и кто получает выданное вами дополнительное время. «Все учётные записи» показывает для каждого приложения самую активную запись.",
   "The rule applies to everyone, or only to one Windows account (counted from that account's own browsing, and in force while it is the account at the screen).": "Правило действует для всех или только для одной учётной записи Windows (считается только её собственный просмотр сайтов, и оно действует, пока эта учётная запись на экране).",
   "The rule applies to everyone, or only to one Windows account.": "Правило действует для всех или только для одной учётной записи Windows.",
   "\"PC went quiet\" check-in address (optional)": "Адрес для сигнала «ПК замолчал» (необязательно)",
@@ -818,5 +820,12 @@
   "This link has expired or was already used.": "Срок действия этой ссылки истёк или она уже была использована.",
   "The screen-time service is unavailable.": "Служба экранного времени недоступна.",
   "The GameHost service is stopped. Screen-time control is unavailable.": "Служба GameHost остановлена. Управление экранным временем недоступно.",
-  "No screen-time status yet. Update GameHost or check the service log.": "Статус экранного времени пока отсутствует. Обновите GameHost или проверьте журнал службы."
+  "No screen-time status yet. Update GameHost or check the service log.": "Статус экранного времени пока отсутствует. Обновите GameHost или проверьте журнал службы.",
+  "Limits for everyone count": "Лимиты для всех считаются",
+  "for the whole PC": "для всего ПК",
+  "for each account": "для каждой учётной записи",
+  "How the limits above are counted when the PC has several Windows accounts.": "Как считаются лимиты выше, если на ПК несколько учётных записей Windows.",
+  "For the whole PC: a 1-hour limit is 1 hour for all accounts together. For each account: every account gets its own hour, counted from its own time. Extra time you give while it counts for the whole PC is shared.": "Для всего ПК: лимит в 1 час — это 1 час на все учётные записи вместе. Для каждой учётной записи: у каждой свой час, считаемый по её собственному времени. Дополнительное время, выданное при подсчёте для всего ПК, общее.",
+  "Each account starts tomorrow, so nobody gets extra time today.": "Подсчёт для каждой записи начнётся завтра, поэтому сегодня никто не получит лишнего времени.",
+  "A limit set here for one account replaces the shared limit for that app and always counts that account's own time. Groups, schedule rules and website rules can also be set for one account (choose it in their forms). Homework mode applies to everyone.": "Лимит, заданный здесь для одной учётной записи, заменяет общий лимит для этого приложения и всегда считает собственное время этой записи. Группы, правила расписания и правила для сайтов тоже можно задать для одной записи (выберите её в их формах). Режим домашнего задания действует для всех."
 }
