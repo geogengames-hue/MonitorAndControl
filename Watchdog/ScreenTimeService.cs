@@ -105,7 +105,7 @@ internal sealed class ScreenTimeService : IDisposable
         }
     }
 
-    internal ScreenTimeService(Action<string> log, string protectedDirectory, string monitorPath = "")
+    internal ScreenTimeService(Action<string> log, string protectedDirectory, string monitorPath = "", Action? dashboardHandoff = null)
     {
         _log = log;
         // The remote PIN hash lives in the SYSTEM/Administrators-only folder, never in the
@@ -121,7 +121,7 @@ internal sealed class ScreenTimeService : IDisposable
         _lastHomework = HomeworkState.IsActiveNow();
         _usage = ReadUsage();
         _lastTick = _clock.ElapsedMilliseconds;
-        try { _control = new ScreenTimeControlServer(HandleControl, _log, monitorPath); }
+        try { _control = new ScreenTimeControlServer(HandleControl, _log, monitorPath, dashboardHandoff); }
         catch { _log("Screen-time configuration channel unavailable; enforcement continues."); }
         _timer = new System.Threading.Timer(Tick, null, 1000, 1000);
         _heartbeatTimer = new System.Threading.Timer(_ => _ = PingAsync(), null, TimeSpan.FromMinutes(1), Heartbeat.Interval);

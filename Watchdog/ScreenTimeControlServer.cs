@@ -13,6 +13,7 @@ internal sealed class ScreenTimeControlServer : IDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly Func<ScreenTimeRequest, ScreenTimeReply> _handle;
     private readonly Action<string> _log;
+    private readonly Action? _dashboardHandoff;
     private readonly Task _loop;
     private readonly ScreenTimeApprovals _approvals = new();
     private NamedPipeServerStream? _listener;
@@ -24,9 +25,10 @@ internal sealed class ScreenTimeControlServer : IDisposable
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GetNamedPipeClientProcessId(SafePipeHandle pipe, out uint processId);
 
-    internal ScreenTimeControlServer(Func<ScreenTimeRequest, ScreenTimeReply> handle, Action<string> log, string monitorPath)
+    internal ScreenTimeControlServer(Func<ScreenTimeRequest, ScreenTimeReply> handle, Action<string> log, string monitorPath,
+        Action? dashboardHandoff = null)
     {
-        _handle = handle; _log = log; _monitorPath = monitorPath;
+        _handle = handle; _log = log; _monitorPath = monitorPath; _dashboardHandoff = dashboardHandoff;
         _listener = CreatePipe();
         _loop = Task.Run(ListenAsync);
     }
@@ -62,7 +64,9 @@ internal sealed class ScreenTimeControlServer : IDisposable
                     callerSid = identity.User?.Value ?? "";
                     elevated = new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
                 });
-                var caller = CallerImage(pipe);
+                var caller = CallerImage(pipe, out var callerPid);
+                // Only an administrator at a UAC prompt may approve, never the service's own dashboard (see ScreenTimeCaller).
+                elevated = ScreenTimeCaller.CanApproveDirectly(elevated, (int)callerPid, Environment.ProcessId);
                 var fromMonitor = caller != null && !string.IsNullOrEmpty(_monitorPath)
                     && string.Equals(Path.GetFullPath(caller), Path.GetFullPath(_monitorPath), StringComparison.OrdinalIgnoreCase);
                 var reply = Dispatch(request, callerSid, elevated, fromMonitor, caller);
@@ -81,11 +85,12 @@ internal sealed class ScreenTimeControlServer : IDisposable
     }
     // The program on the other end of the pipe. A child cannot run a program from the protected install
     // folder, so this separates DeviceMon's own requests from a script a child wrote.
-    private static string? CallerImage(NamedPipeServerStream pipe)
+    private static string? CallerImage(NamedPipeServerStream pipe, out uint pid)
     {
+        pid = 0;
         try
         {
-            if (!GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var pid)) return null;
+            if (!GetNamedPipeClientProcessId(pipe.SafePipeHandle, out pid)) { pid = 0; return null; }
             using var process = Process.GetProcessById((int)pid);
             return process.MainModule?.FileName;
         }
@@ -170,6 +175,16 @@ internal sealed class ScreenTimeControlServer : IDisposable
                 // Rules for "this account" belong to whoever is calling, whatever the message says.
                 if (request.Command is "set-blocked-sites" or "program-baseline" or "program-request" or "pc-time-exempt") request.UserSid = callerSid;
                 return _handle(request);
+            case "dashboard-handoff":
+                // DeviceMon is up and takes over the dashboard; the service stops the reduced one it serves while
+                // nobody is signed in. Only DeviceMon may ask: anything else could take the dashboard down.
+                if (!fromMonitor)
+                {
+                    _log($"Refused {request.Command} from {(caller ?? "an unknown program")}: only DeviceMon may send it.");
+                    return ScreenTimeReply.Failure("Only DeviceMon can do this.");
+                }
+                _dashboardHandoff?.Invoke();
+                return ScreenTimeReply.Success(new { handedOff = true });
             case "result": return _approvals.Result(request.TicketId, callerSid, now);
             case "cancel":
                 _approvals.Cancel(request.TicketId, callerSid);

@@ -39,7 +39,11 @@ public static class ScreenTimeEndpoints
     /// Tells whether a non-local request carries a valid dashboard admin login. When null (tests,
     /// standalone use) only requests on the PC itself are served, exactly as before.
     /// </param>
-    public static void Map(WebApplication app, Func<HttpContext, bool>? isAdminAuthenticated = null)
+    /// <param name="serviceMode">
+    /// True when the GameHost service serves the dashboard. The service runs as SYSTEM, so a change must never be
+    /// approved on its own authority: the local-approval endpoint is not mapped and changes go through the PIN.
+    /// </param>
+    public static void Map(WebApplication app, Func<HttpContext, bool>? isAdminAuthenticated = null, bool serviceMode = false)
     {
         app.MapGet("/api/screen-time", async (HttpContext ctx) =>
         {
@@ -53,6 +57,8 @@ public static class ScreenTimeEndpoints
             }
             catch { return Results.Json(new { error = "The screen-time service is unavailable. Install or update the full package and check the GameHost service." }, statusCode: 503); }
         });
+        // Local approval (UAC) is how the DeviceMon-hosted dashboard changes PC Time; the service has no such path.
+        if (!serviceMode)
         app.MapPost("/api/screen-time/policy", async (HttpContext ctx) =>
         {
             if (!TrustedLocalRequest(ctx)) return Results.Json(new { error = "Screen-time changes require local access on this PC." }, statusCode: 403);

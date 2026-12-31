@@ -574,18 +574,42 @@ internal static class Program
         var webTask = Task.Run(() => StartWebServer(config));
     }
 
-    private static async Task StartWebServer(AppConfig config)
+    private static bool IsWatchdogServiceRunning()
     {
         try
         {
-            await DashboardServer.StartAsync(
-                _db!, _tracker!, _enforcer!, _scheduler!, _usageTracker!, _emailService!, config);
+            using var sc = new System.ServiceProcess.ServiceController(WatchdogServiceName);
+            return sc.Status == System.ServiceProcess.ServiceControllerStatus.Running;
         }
-        catch (Exception ex)
+        catch
         {
-            File.AppendAllText(
-                Path.Combine(Path.GetTempPath(), "SystemHelper_error.log"),
-                $"{DateTime.Now}: Web server error: {ex}");
+            return false;
+        }
+    }
+
+    private static async Task StartWebServer(AppConfig config)
+    {
+        // While nobody is signed in the GameHost service serves a reduced dashboard. DeviceMon hosts the full one,
+        // so it asks the service to step aside and takes the port, retrying while the service lets go of it.
+        if (IsWatchdogServiceRunning())
+            await ScreenTimeClient.RequestDashboardHandoffAsync();
+
+        const int attempts = 15;
+        for (var attempt = 1; attempt <= attempts; attempt++)
+        {
+            try
+            {
+                await DashboardServer.StartAsync(
+                    _db!, _tracker!, _enforcer!, _scheduler!, _usageTracker!, _emailService!, config);
+                return;
+            }
+            catch (Exception ex)
+            {
+                if (attempt == attempts)
+                    Logger.Instance.Warn($"Dashboard web server not started: {ex.Message}");
+                else
+                    await Task.Delay(TimeSpan.FromSeconds(1));
+            }
         }
     }
 

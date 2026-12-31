@@ -818,5 +818,6 @@
   "This link has expired or was already used.": "Dieser Link ist abgelaufen oder wurde bereits verwendet.",
   "The screen-time service is unavailable.": "Der Bildschirmzeit-Dienst ist nicht verfügbar.",
   "The GameHost service is stopped. Screen-time control is unavailable.": "Der GameHost-Dienst ist gestoppt. Die Bildschirmzeit-Steuerung ist nicht verfügbar.",
-  "No screen-time status yet. Update GameHost or check the service log.": "Noch kein Bildschirmzeit-Status vorhanden. Aktualisieren Sie GameHost oder prüfen Sie das Dienstprotokoll."
+  "No screen-time status yet. Update GameHost or check the service log.": "Noch kein Bildschirmzeit-Status vorhanden. Aktualisieren Sie GameHost oder prüfen Sie das Dienstprotokoll.",
+  "Nobody is signed in on this PC. You can see PC Time and change it with the remote PIN; everything else is available once a user is signed in.": "Auf diesem PC ist niemand angemeldet. Sie können die PC-Zeit sehen und mit der Remote-PIN ändern; alles andere ist verfügbar, sobald sich ein Benutzer anmeldet."
 }

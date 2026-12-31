@@ -434,7 +434,17 @@ internal sealed class WatchdogService : ServiceBase
     private readonly WatchdogOptions _options;
     private readonly System.Threading.Timer _timer;
     private bool _hadSeenMonitor;
+    private readonly object _dashboardLock = new();
+    private bool _dashboardUp;
     private ScreenTimeService? _screenTime;
+    private MonitorAndControl.Data.UsageDatabase? _db;
+    private MonitorAndControl.Services.WindowTracker? _tracker;
+    private MonitorAndControl.Services.LimitEnforcer? _enforcer;
+    private MonitorAndControl.Services.SchedulerService? _scheduler;
+    private MonitorAndControl.Services.UsageTracker? _usageTracker;
+    private MonitorAndControl.Services.EmailService? _emailService;
+    private MonitorAndControl.Services.AppCategories? _categories;
+    private MonitorAndControl.Models.AppConfig? _config;
     private int _checking;
     private DateTime _lastProtectUtc = DateTime.MinValue;
     private DateTime _lastAutoCheckUtc = DateTime.MinValue;
@@ -467,8 +477,34 @@ internal sealed class WatchdogService : ServiceBase
         LoadLastAutoCheck();
         // Per-account screen-time enforcement is independent of the monitor: if it
         // cannot start, log it and keep the rest of the watchdog running.
-        try { _screenTime = new ScreenTimeService(Log, Path.Combine(_options.DataDirectory, "Protected"), _options.MonitorPath); }
+        try { _screenTime = new ScreenTimeService(Log, Path.Combine(_options.DataDirectory, "Protected"), _options.MonitorPath, HandOffDashboard); }
         catch (Exception ex) { Log("Screen-time unavailable: " + ex); }
+
+        try
+        {
+            var dbPath = Path.Combine(_options.DataDirectory, "monitor.db");
+            _db = new MonitorAndControl.Data.UsageDatabase(dbPath);
+            var config = _config = MonitorAndControl.Services.AppConfigProvider.LoadConfig();
+            _tracker = new MonitorAndControl.Services.WindowTracker();
+            _tracker.LoadKnownApps(config.KnownApps);
+            var mappings = _db.GetAppMappingsAsync().GetAwaiter().GetResult();
+            foreach (var m in mappings)
+                _tracker.AddKnownApp(m.ProcessName, m.AppName, m.CountInBackground, m.IgnoreOverlayFocus);
+
+            _enforcer = new MonitorAndControl.Services.LimitEnforcer(_db, _tracker);
+            _scheduler = new MonitorAndControl.Services.SchedulerService(_db);
+            _categories = new MonitorAndControl.Services.AppCategories();
+            _usageTracker = new MonitorAndControl.Services.UsageTracker(_db, _tracker, _enforcer, _scheduler, _categories);
+            _emailService = new MonitorAndControl.Services.EmailService(_db, _tracker, _enforcer, _scheduler);
+
+            // Nothing here is started: the service only needs the objects so the reduced dashboard can read them.
+            StartServiceDashboard();
+        }
+        catch (Exception ex)
+        {
+            Log("Dashboard web server failed to start: " + ex);
+        }
+
         Log($"Watchdog started. Monitor={_options.MonitorPath}");
         _timer.Change(TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(_options.IntervalSeconds));
     }
@@ -476,6 +512,10 @@ internal sealed class WatchdogService : ServiceBase
     protected override void OnStop()
     {
         _timer.Change(Timeout.Infinite, Timeout.Infinite);
+        StopServiceDashboard();
+        _emailService?.Dispose();
+        _usageTracker?.Dispose();
+        _db?.Dispose();
         _screenTime?.Dispose();
         _screenTime = null;
         Log("Watchdog stopped.");
@@ -508,7 +548,10 @@ internal sealed class WatchdogService : ServiceBase
                 return;
             }
 
-            if (IsMonitorRunning())
+            var monitorRunning = IsMonitorRunning();
+            // With nobody signed in there is no DeviceMon to host the dashboard, so the service serves a reduced one.
+            if (!monitorRunning) StartServiceDashboard();
+            if (monitorRunning)
             {
                 _hadSeenMonitor = true;
                 return;
@@ -528,6 +571,45 @@ internal sealed class WatchdogService : ServiceBase
         {
             Volatile.Write(ref _checking, 0);
         }
+    }
+
+    // The dashboard the service serves while DeviceMon is not running: PC Time through the remote PIN, and nothing
+    // that would let the SYSTEM account act on its own authority (see ServiceModePolicy).
+    private void StartServiceDashboard()
+    {
+        lock (_dashboardLock)
+        {
+            if (_dashboardUp || _config == null || _db == null || _tracker == null || _enforcer == null
+                || _scheduler == null || _usageTracker == null || _emailService == null) return;
+            try
+            {
+                MonitorAndControl.Web.DashboardServer.StartAsync(_db, _tracker, _enforcer, _scheduler, _usageTracker,
+                    _emailService, _config, serviceMode: true).GetAwaiter().GetResult();
+                _dashboardUp = true;
+                Log($"Reduced dashboard started on port {_config.DashboardPort} (remote: {_config.EnableRemoteDashboard}); no user is signed in.");
+            }
+            catch (Exception ex)
+            {
+                Log("Reduced dashboard failed to start: " + ex.Message);
+            }
+        }
+    }
+
+    private void StopServiceDashboard()
+    {
+        lock (_dashboardLock)
+        {
+            if (!_dashboardUp) return;
+            try { MonitorAndControl.Web.DashboardServer.StopAsync().GetAwaiter().GetResult(); } catch { }
+            _dashboardUp = false;
+        }
+    }
+
+    // DeviceMon asks for the port. The reply goes out first (the caller retries until the port is free), so stopping happens in the background.
+    private void HandOffDashboard()
+    {
+        Log("DeviceMon is taking over the dashboard.");
+        _ = Task.Run(StopServiceDashboard);
     }
 
     private bool IsUpdateInProgress()
