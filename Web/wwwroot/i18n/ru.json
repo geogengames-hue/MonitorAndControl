@@ -818,5 +818,6 @@
   "This link has expired or was already used.": "Срок действия этой ссылки истёк или она уже была использована.",
   "The screen-time service is unavailable.": "Служба экранного времени недоступна.",
   "The GameHost service is stopped. Screen-time control is unavailable.": "Служба GameHost остановлена. Управление экранным временем недоступно.",
-  "No screen-time status yet. Update GameHost or check the service log.": "Статус экранного времени пока отсутствует. Обновите GameHost или проверьте журнал службы."
+  "No screen-time status yet. Update GameHost or check the service log.": "Статус экранного времени пока отсутствует. Обновите GameHost или проверьте журнал службы.",
+  "Nobody is signed in on this PC. You can see PC Time and change it with the remote PIN; everything else is available once a user is signed in.": "На этом ПК никто не вошёл в систему. Вы можете видеть время ПК и менять его с помощью удалённого PIN-кода; остальное станет доступно, когда пользователь войдёт в систему."
 }

@@ -25,6 +25,16 @@ internal static class ScreenTimeClient
         catch { /* the service keeps its previous language */ }
     }
 
+    /// <summary>
+    /// DeviceMon hosts the full dashboard, so it asks the service to stop the reduced one it serves while nobody is
+    /// signed in (the service accepts that only from DeviceMon). Without a service there is nothing to ask.
+    /// </summary>
+    internal static async Task RequestDashboardHandoffAsync()
+    {
+        try { await SendAsync(new ScreenTimeRequest { Command = "dashboard-handoff" }, CancellationToken.None); }
+        catch { /* the port is simply free, or the service is not there */ }
+    }
+
     internal static async Task<ScreenTimeReply> SendAsync(ScreenTimeRequest request, CancellationToken token)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);

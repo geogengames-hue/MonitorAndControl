@@ -29,6 +29,8 @@ public class DashboardServer
     public static int Port { get; set; } = 5000;
     private static string _adminToken = "";
     private static bool _adminPasswordSet;
+    // True while the GameHost service (not DeviceMon) serves the dashboard, because nobody is signed in.
+    private static bool _serviceMode;
     private static readonly ConcurrentDictionary<string, AuthAttemptState> AuthAttempts = new(StringComparer.OrdinalIgnoreCase);
     private const int MaxFailedLoginAttempts = 5;
     private static readonly TimeSpan AuthLockoutDuration = TimeSpan.FromMinutes(5);
@@ -56,10 +58,12 @@ public class DashboardServer
     }
 
     public static async Task StartAsync(UsageDatabase db, WindowTracker tracker, LimitEnforcer enforcer,
-        SchedulerService scheduler, UsageTracker usageTracker, EmailService emailService, AppConfig config)
+        SchedulerService scheduler, UsageTracker usageTracker, EmailService emailService, AppConfig config,
+        bool serviceMode = false)
     {
         var port = config.DashboardPort;
         Port = port;
+        _serviceMode = serviceMode;
         _adminToken = await GetOrCreateAdminTokenAsync(db);
         _adminPasswordSet = !string.IsNullOrEmpty(await db.GetSettingAsync("DashboardAdminPasswordHash", ""));
 
@@ -95,6 +99,19 @@ public class DashboardServer
         builder.Services.AddSingleton(scheduler);
 
         _app = builder.Build();
+
+        // The service-hosted dashboard answers a short, fixed list of calls and nothing else.
+        if (serviceMode)
+            _app.Use(async (ctx, next) =>
+            {
+                if (!ServiceModePolicy.IsAllowed(ctx.Request.Method, ctx.Request.Path.Value ?? ""))
+                {
+                    ctx.Response.StatusCode = StatusCodes.Status409Conflict;
+                    await ctx.Response.WriteAsJsonAsync(new { error = ServiceModePolicy.UnavailableMessage });
+                    return;
+                }
+                await next();
+            });
 
         _app.Use(async (ctx, next) =>
         {
@@ -134,7 +151,14 @@ public class DashboardServer
         var notifier = new NotificationService(db);
         MapApiEndpoints(_app, db, tracker, enforcer, scheduler, usageTracker, discovery, notifier, emailService);
 
-        await _app.StartAsync();
+        try { await _app.StartAsync(); }
+        catch
+        {
+            // A port that is still busy must not leave a half-started host behind: the caller may retry.
+            await _app.DisposeAsync();
+            _app = null;
+            throw;
+        }
     }
 
     private static void MapApiEndpoints(WebApplication app, UsageDatabase db, WindowTracker tracker,
@@ -198,6 +222,7 @@ public class DashboardServer
             {
                 status = "ok",
                 machine = Environment.MachineName,
+                sessionless = _serviceMode,
                 timestamp = DateTimeOffset.Now,
                 runtime = AppConfigProvider.GetRuntimeHealth(AppConfigProvider.GetConfig(), db, emailService)
             }));
@@ -611,7 +636,7 @@ public class DashboardServer
 
         // Remote parents can read accounts and change PC Time with the remote PIN, but only with a
         // valid admin login: a password must exist and the token must check out.
-        ScreenTimeEndpoints.Map(app, ctx => _adminPasswordSet && RequireWriteAccess(ctx) == null);
+        ScreenTimeEndpoints.Map(app, ctx => _adminPasswordSet && RequireWriteAccess(ctx) == null, _serviceMode);
 
         app.MapPost("/api/actions/block-all", (HttpContext ctx) =>
         {
@@ -2535,8 +2560,11 @@ public class DashboardServer
 
     public static async Task StopAsync()
     {
-        if (_app != null)
-            await _app.StopAsync();
+        if (_app == null) return;
+        var app = _app;
+        _app = null;
+        await app.StopAsync();
+        await app.DisposeAsync();
     }
 
     private sealed class AuthAttemptState

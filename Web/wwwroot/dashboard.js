@@ -176,6 +176,7 @@ document.querySelectorAll('.sidebar nav a').forEach(a => {
 
 let liveTimer = null;
 let todayTimer = null;
+let sessionlessTimer = null;
 let authPromptPromise = null;
 let activeViewTimer = null;
 let activeViewRefreshRunning = false;
@@ -281,6 +282,9 @@ async function loadDeviceName() {
   try {
     const health = await api('/api/health');
     if (health.machine) document.getElementById('device-name').textContent = health.machine;
+    // The service serves a reduced dashboard while nobody is signed in on the PC (only Live and PC Time work).
+    document.body.classList.toggle('sessionless', !!health.sessionless);
+    document.getElementById('sessionless-bar').classList.toggle('hidden', !health.sessionless);
   } catch { /* keep the generic label */ }
 }
 
@@ -296,6 +300,7 @@ async function startApp() {
   if (!activeViewTimer) activeViewTimer = setInterval(refreshActiveView, 10000);
   if (!limitsUsageTimer) limitsUsageTimer = setInterval(refreshVisibleLimitUsage, 2000);
   loadDeviceName();
+  if (!sessionlessTimer) sessionlessTimer = setInterval(loadDeviceName, 15000);
   loadLive();
   loadLiveToday();
   connectSSE();

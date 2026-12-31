@@ -5,6 +5,18 @@ public sealed record ScreenTimeChange(string UserSid, int DailyMinutes, int Bonu
     string Operation = "", int LimitsMinutes = 0, string TimeZoneId = "", string ProgramName = "",
     int BreakAfterMinutes = 0, int BreakMinutes = 0);
 
+public static class ScreenTimeCaller
+{
+    /// <summary>
+    /// Whether a caller may approve a change on its own authority. An elevated Windows administrator can, but not
+    /// the service itself: the dashboard it hosts runs as SYSTEM, so "elevated" there says nothing about who is asking.
+    /// The UAC helper is a different process (the same executable), so it is told apart by process id.
+    /// A caller whose process cannot be identified (id 0) is never trusted.
+    /// </summary>
+    public static bool CanApproveDirectly(bool elevated, int callerProcessId, int serviceProcessId)
+        => elevated && callerProcessId > 0 && callerProcessId != serviceProcessId;
+}
+
 public sealed class ScreenTimeApprovals
 {
     private sealed class Entry

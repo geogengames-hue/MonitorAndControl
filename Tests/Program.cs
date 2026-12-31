@@ -9,6 +9,9 @@ using Rules = MonitorAndControl.ScreenTime.ScreenTimeRules;
 var tests = new (string Name, Func<Task> Run)[]
 {
     ("Screen time HTTP rejects foreign origin, host and invalid bodies", TestScreenTimeHttpBoundary),
+    ("The service itself can never approve a PC Time change", TestServiceCannotApproveOnItsOwnAuthority),
+    ("The service-hosted dashboard answers only the reduced set of calls", TestServiceDashboardReducedEndpoints),
+    ("The service-hosted dashboard has no local approval path and needs the remote PIN", TestServiceDashboardRequiresPin),
     ("Hotkey failures are explained in plain language", TestHotKeyErrorDescriptions),
     ("Update status is read regardless of JSON key casing", TestUpdateStatusCasing),
     ("Remote PIN is stored hashed, verified, and survives restarts", TestRemotePinVerifyAndStorage),
@@ -1045,6 +1048,91 @@ static async Task TestScreenTimeHttpBoundary()
         AssertTrue(large.StatusCode == System.Net.HttpStatusCode.BadRequest, "Oversized body must be refused before service access.");
     }
     finally { await app.StopAsync(); }
+}
+
+// The dashboard the service hosts runs as SYSTEM, so "elevated" must not be taken at face value there.
+static Task TestServiceCannotApproveOnItsOwnAuthority()
+{
+    const int servicePid = 4242;
+    AssertTrue(MonitorAndControl.ScreenTime.ScreenTimeCaller.CanApproveDirectly(true, 9001, servicePid), "An elevated administrator at a UAC prompt (another process) may approve.");
+    AssertFalse(MonitorAndControl.ScreenTime.ScreenTimeCaller.CanApproveDirectly(true, servicePid, servicePid), "The service's own process, although elevated, may not approve.");
+    AssertFalse(MonitorAndControl.ScreenTime.ScreenTimeCaller.CanApproveDirectly(true, 0, servicePid), "A caller that cannot be identified may not approve.");
+    AssertFalse(MonitorAndControl.ScreenTime.ScreenTimeCaller.CanApproveDirectly(false, 9001, servicePid), "A standard caller may not approve.");
+
+    // End to end: a ticket prepared by the service's dashboard cannot be claimed by the service.
+    var gate = new MonitorAndControl.ScreenTime.ScreenTimeApprovals();
+    var now = DateTimeOffset.UtcNow;
+    var id = gate.Create("S-1-5-18", new MonitorAndControl.ScreenTime.ScreenTimeChange("account-a", 600, 0, true), now);
+    var elevated = MonitorAndControl.ScreenTime.ScreenTimeCaller.CanApproveDirectly(true, servicePid, servicePid);
+    AssertFalse(gate.TryClaim(id, elevated, now, out _), "A change requested by the service cannot be approved by the service.");
+    return Task.CompletedTask;
+}
+
+static Task TestServiceDashboardReducedEndpoints()
+{
+    var expected = new[]
+    {
+        ("POST", "/api/auth/login"), ("GET", "/api/auth/status"), ("POST", "/api/auth/logout"), ("GET", "/api/health"),
+        ("GET", "/api/live"), ("GET", "/api/screen-time"), ("POST", "/api/screen-time/remote-policy"), ("GET", "/api/limits/protection")
+    };
+    AssertEqual(expected.Length, MonitorAndControl.Web.ServiceModePolicy.AllowedApi.Count, "The reduced dashboard has exactly the expected calls.");
+    foreach (var (method, path) in expected)
+        AssertTrue(MonitorAndControl.Web.ServiceModePolicy.IsAllowed(method, path), $"{method} {path} must be available.");
+    AssertTrue(MonitorAndControl.Web.ServiceModePolicy.IsAllowed("GET", "/index.html"), "Pages are static files.");
+    AssertTrue(MonitorAndControl.Web.ServiceModePolicy.IsAllowed("GET", "/"), "The start page is served.");
+
+    var refused = new[]
+    {
+        ("POST", "/api/screen-time/policy"), ("GET", "/api/screen-time/remote-policy"), ("POST", "/api/screen-time"),
+        ("POST", "/api/screen-time/dismiss-request"), ("POST", "/api/limits/finish-editing"), ("POST", "/api/homework/start"),
+        ("GET", "/api/homework"), ("POST", "/api/programs/on"), ("POST", "/api/programs/block"), ("POST", "/api/quick/decline"),
+        ("POST", "/api/quick/approve"), ("POST", "/api/auth/password"), ("POST", "/api/auth/token/rotate"), ("POST", "/api/actions/block-all"),
+        ("GET", "/api/settings"), ("POST", "/api/limits/count-mode"), ("GET", "/api/anything/new"), ("DELETE", "/api/health"),
+        ("POST", "/API/SCREEN-TIME/POLICY"), ("POST", "/api/screen-time/policy/")
+    };
+    foreach (var (method, path) in refused)
+        AssertFalse(MonitorAndControl.Web.ServiceModePolicy.IsAllowed(method, path), $"{method} {path} must be refused while nobody is signed in.");
+    return Task.CompletedTask;
+}
+
+static async Task TestServiceDashboardRequiresPin()
+{
+    var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder(
+        new Microsoft.AspNetCore.Builder.WebApplicationOptions { EnvironmentName = "Testing", ContentRootPath = Path.GetTempPath() });
+    builder.Logging.ClearProviders();
+    builder.WebHost.UseUrls("http://127.0.0.1:0");
+    await using var app = builder.Build();
+    // Even a signed-in administrator, on the PC itself, gets no local-approval route in service mode.
+    MonitorAndControl.Web.ScreenTimeEndpoints.Map(app, _ => true, serviceMode: true);
+    await app.StartAsync();
+    try
+    {
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        var body = new StringContent("{\"userSid\":\"S-1-5-21-1-2-3-1001\",\"dailyMinutes\":600,\"enabled\":true}", System.Text.Encoding.UTF8, "application/json");
+        using var local = await client.PostAsync("/api/screen-time/policy", body);
+        AssertTrue(local.StatusCode == System.Net.HttpStatusCode.NotFound, "The service-hosted dashboard must not map the local approval route.");
+        using var noPin = await client.PostAsync("/api/screen-time/remote-policy",
+            new StringContent("{\"userSid\":\"S-1-5-21-1-2-3-1001\",\"dailyMinutes\":600,\"enabled\":true}", System.Text.Encoding.UTF8, "application/json"));
+        AssertTrue(noPin.StatusCode == System.Net.HttpStatusCode.BadRequest, "A PC Time change without the remote PIN must be refused before it reaches the service.");
+    }
+    finally { await app.StopAsync(); }
+
+    // And with no admin login the PIN route is closed as well.
+    var closed = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder(
+        new Microsoft.AspNetCore.Builder.WebApplicationOptions { EnvironmentName = "Testing", ContentRootPath = Path.GetTempPath() });
+    closed.Logging.ClearProviders();
+    closed.WebHost.UseUrls("http://127.0.0.1:0");
+    await using var closedApp = closed.Build();
+    MonitorAndControl.Web.ScreenTimeEndpoints.Map(closedApp, _ => false, serviceMode: true);
+    await closedApp.StartAsync();
+    try
+    {
+        using var client = new HttpClient { BaseAddress = new Uri(closedApp.Urls.Single()) };
+        using var signedOut = await client.PostAsync("/api/screen-time/remote-policy",
+            new StringContent("{\"pin\":\"123456\"}", System.Text.Encoding.UTF8, "application/json"));
+        AssertTrue(signedOut.StatusCode == System.Net.HttpStatusCode.Forbidden, "Without a dashboard login the PIN route is closed.");
+    }
+    finally { await closedApp.StopAsync(); }
 }
 
 static Task TestWeekendLimit()

@@ -589,20 +589,27 @@ internal static class Program
 
     private static async Task StartWebServer(AppConfig config)
     {
+        // While nobody is signed in the GameHost service serves a reduced dashboard. DeviceMon hosts the full one,
+        // so it asks the service to step aside and takes the port, retrying while the service lets go of it.
         if (IsWatchdogServiceRunning())
-        {
-            Logger.Instance.Info("Dashboard is hosted by GameHost service.");
-            return;
-        }
+            await ScreenTimeClient.RequestDashboardHandoffAsync();
 
-        try
+        const int attempts = 15;
+        for (var attempt = 1; attempt <= attempts; attempt++)
         {
-            await DashboardServer.StartAsync(
-                _db!, _tracker!, _enforcer!, _scheduler!, _usageTracker!, _emailService!, config);
-        }
-        catch (Exception ex)
-        {
-            Logger.Instance.Warn($"Standalone dashboard web server not started: {ex.Message}");
+            try
+            {
+                await DashboardServer.StartAsync(
+                    _db!, _tracker!, _enforcer!, _scheduler!, _usageTracker!, _emailService!, config);
+                return;
+            }
+            catch (Exception ex)
+            {
+                if (attempt == attempts)
+                    Logger.Instance.Warn($"Dashboard web server not started: {ex.Message}");
+                else
+                    await Task.Delay(TimeSpan.FromSeconds(1));
+            }
         }
     }
 

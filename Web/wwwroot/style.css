@@ -524,6 +524,8 @@ html[data-theme="light"] .sidebar nav a:hover { background: rgba(0,0,0,.04); }
 html[data-theme="light"] .logo small { color: #7b8680; }
 html[data-theme="light"] .card-mark { color: #8a948f; }
 html[data-theme="light"] .live-clock { background: #fff; box-shadow: none; }
+/* The service's reduced dashboard (nobody signed in on the PC) only answers Live and PC Time. */
+body.sessionless nav a:not([data-view="live"]):not([data-view="screen-time"]) { display: none; }
 html[data-theme="light"] .alert-bar, html[data-theme="light"] .error-bar { color: #9a2b22; }
 html[data-theme="light"] .alert-bar.countdown { color: #7a5810; }
 html[data-theme="light"] .alert-bar.success { color: #1d6b40; }
