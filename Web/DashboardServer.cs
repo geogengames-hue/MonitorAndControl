@@ -917,6 +917,8 @@ public class DashboardServer
 
             if (!await HasLimitForAsync(db, appName, userSid))
                 return Results.BadRequest(new { error = "Bonus time can only be granted to apps with a limit." });
+            // While limits count for the whole PC, extra time is shared, whoever it was meant for.
+            if (!await db.IsSharedLimitsPerAccountActiveAsync()) userSid = "";
 
             var totalBonusMinutes = userSid.Length > 0
                 ? await db.AddUserBonusMinutesAsync(userSid, appName, minutes)
@@ -950,9 +952,15 @@ public class DashboardServer
             var limit = userSid.Length > 0
                 ? (await db.GetUserLimitRulesAsync(userSid)).FirstOrDefault(l => l.Enabled && l.AppName.Equals(appName, StringComparison.OrdinalIgnoreCase))
                 : null;
+            var ownLimit = limit != null;
             limit ??= (await db.GetLimitRulesAsync()).FirstOrDefault(l => l.AppName.Equals(appName, StringComparison.OrdinalIgnoreCase));
             if (limit == null)
                 return Results.BadRequest(new { error = "Bonus time can only be granted to apps with a limit." });
+            // An account's own limit counts its own time; a limit for everyone does so only when the parent chose
+            // "for each account". While limits count for the whole PC, extra time is shared.
+            var perAccount = await db.IsSharedLimitsPerAccountActiveAsync();
+            var countAccount = userSid.Length > 0 && (perAccount || ownLimit);
+            var bonusSid = perAccount ? userSid : "";
 
             var now = ParentClock.Now;
             var rules = await scheduler.GetRulesAsync();
@@ -965,7 +973,7 @@ public class DashboardServer
             // For one account: its own time and bonus. For everyone: enough for the busiest account.
             long usageSeconds;
             int currentBonus;
-            if (userSid.Length > 0)
+            if (countAccount)
             {
                 usageSeconds = (await db.GetUserAppUsageTodayAsync(userSid)).GetValueOrDefault(appName);
                 currentBonus = (await AccountAllowances.BonusForAccountAsync(db, userSid)).GetValueOrDefault(appName);
@@ -979,11 +987,11 @@ public class DashboardServer
             var desiredAllowanceMinutes = (int)Math.Ceiling((usageSeconds + (allowedUntil - now).TotalSeconds) / 60.0);
             var minutesToAdd = Math.Clamp(desiredAllowanceMinutes - currentAllowanceMinutes, 1, 720);
 
-            var totalBonusMinutes = userSid.Length > 0
-                ? await db.AddUserBonusMinutesAsync(userSid, appName, minutesToAdd)
+            var totalBonusMinutes = bonusSid.Length > 0
+                ? await db.AddUserBonusMinutesAsync(bonusSid, appName, minutesToAdd)
                 : await db.AddTodayBonusMinutesAsync(appName, minutesToAdd);
             enforcer.ClearExceeded(appName);
-            Logger.Instance.Warn($"Bonus time granted until bedtime: {appName} +{minutesToAdd} min today ({totalBonusMinutes} min total{(userSid.Length > 0 ? $", account {userSid}" : ", everyone")}, until {allowedUntil:g})");
+            Logger.Instance.Warn($"Bonus time granted until bedtime: {appName} +{minutesToAdd} min today ({totalBonusMinutes} min total{(bonusSid.Length > 0 ? $", account {bonusSid}" : ", everyone")}, until {allowedUntil:g})");
             return Results.Ok(new
             {
                 status = "granted",
@@ -1350,6 +1358,26 @@ public class DashboardServer
             if (sids.Count > 50) return Results.BadRequest(new { error = "Up to 50 accounts." });
             await db.SetExemptAccountsAsync(sids);
             await AccountExemption.RefreshAsync(db);
+            enforcer.ClearExceeded();
+            return Results.Ok();
+        });
+
+        // How limits set for everyone are counted: for the whole PC (default) or for each Windows account.
+        // `pending` is true while a switch to "each account" waits for the next day.
+        app.MapGet("/api/limits/count-mode", async () => Results.Json(new
+        {
+            perAccount = await db.GetSharedLimitsPerAccountAsync(),
+            pending = await db.GetSharedLimitsPerAccountAsync() && !await db.IsSharedLimitsPerAccountActiveAsync()
+        }, JsonOpts));
+
+        app.MapPost("/api/limits/count-mode", async (HttpContext ctx) =>
+        {
+            var auth = RequireWriteAccess(ctx);
+            if (auth != null) return auth;
+            using var doc = await TryParseBodyAsync(ctx);
+            if (doc == null || !doc.RootElement.TryGetProperty("perAccount", out var value) || value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                return Results.BadRequest(new { error = "Invalid request." });
+            await db.SetSharedLimitsPerAccountAsync(value.GetBoolean());
             enforcer.ClearExceeded();
             return Results.Ok();
         });
@@ -1822,7 +1850,12 @@ public class DashboardServer
             await usageTracker.ReloadLimitGroupsAsync();
             await db.ReplaceScheduleRulesAsync(backup.Schedules);
             foreach (var setting in backup.Settings.Where(kvp => ExportableSettings.Contains(kvp.Key)))
-                await db.SetSettingAsync(setting.Key, setting.Value);
+            {
+                if (setting.Key.Equals("SharedLimitsPerAccount", StringComparison.OrdinalIgnoreCase))
+                    await db.SetSharedLimitsPerAccountAsync(bool.Parse(setting.Value));
+                else
+                    await db.SetSettingAsync(setting.Key, setting.Value);
+            }
             if (backup.Settings.TryGetValue("UiLanguage", out var importedLang) && !string.IsNullOrEmpty(importedLang))
                 await ScreenTimeClient.PublishLanguageAsync(importedLang);
             if (backup.UserLimits != null) await db.ReplaceUserLimitRulesAsync(backup.UserLimits);
@@ -2248,6 +2281,7 @@ public class DashboardServer
         "NewAppAlertsEnabled",
         "SiteAllowOnly",
         "SafeBrowsing",
+        "SharedLimitsPerAccount",
         "HotKeyModifiers",
         "HotKeyKey"
     };
@@ -2412,6 +2446,7 @@ public class DashboardServer
                 case "NewAppAlertsEnabled":
                 case "SiteAllowOnly":
                 case "SafeBrowsing":
+                case "SharedLimitsPerAccount":
                 case "EmailNotifyEnabled":
                 case "EmailBreachNotifyEnabled":
                 case "EmailKillNotifyEnabled":

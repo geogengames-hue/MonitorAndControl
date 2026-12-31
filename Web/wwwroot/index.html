@@ -294,8 +294,17 @@
         <button id="limit-save" title="Save this limit.">Save</button>
         <button id="limit-cancel" title="Stop editing and discard the changes." class="btn-secondary hidden">Cancel</button>
       </div>
+      <div class="screen-notice screen-lock">
+        <label class="inline-check" title="How the limits above are counted when the PC has several Windows accounts.">Limits for everyone count <select id="count-mode">
+          <option value="pc">for the whole PC</option>
+          <option value="account">for each account</option>
+        </select></label>
+        <p style="font-size:13px;color:#888">For the whole PC: a 1-hour limit is 1 hour for all accounts together. For each account: every account gets its own hour, counted from its own time. Extra time you give while it counts for the whole PC is shared.</p>
+        <p id="count-mode-pending" class="screen-error hidden" role="status">Each account starts tomorrow, so nobody gets extra time today.</p>
+        <p id="count-mode-message" class="screen-error hidden" role="status"></p>
+      </div>
       <h3 class="individual-limits-title" title="App limits that count only one Windows account's own time, so each child can have their own allowance.">Limits for one account</h3>
-      <p style="font-size:13px;color:#888">The limits above give every Windows account its own allowance, counted from that account's own time. A limit set here for one account replaces the shared limit for that app. Groups, schedule rules and website rules can also be set for one account (choose it in their forms). Homework mode applies to everyone.</p>
+      <p style="font-size:13px;color:#888">A limit set here for one account replaces the shared limit for that app and always counts that account's own time. Groups, schedule rules and website rules can also be set for one account (choose it in their forms). Homework mode applies to everyone.</p>
       <div class="table-container" id="user-limits-table"></div>
       <div class="add-form">
         <h3>Add / Edit Account Limit</h3>

@@ -712,7 +712,6 @@
   "Tick the Windows accounts that app limits, groups, the schedule and homework mode do not apply to, for example your own. Their time is still recorded. PC Time and website rules are set separately.": "Cochez les comptes Windows auxquels ne s'appliquent ni les limites d'applications, ni les groupes, ni le planning, ni le mode devoirs, par exemple le vôtre. Leur temps reste enregistré. Le temps PC et les règles de sites web se règlent séparément.",
   "No Windows account is available (needs the GameHost service).": "Aucun compte Windows disponible (nécessite le service GameHost).",
   "Everyone shares this group, or it counts only one Windows account's own time.": "Tout le monde partage ce groupe, ou il ne compte que le temps propre d'un seul compte Windows.",
-  "The limits above give every Windows account its own allowance, counted from that account's own time. A limit set here for one account replaces the shared limit for that app. Groups, schedule rules and website rules can also be set for one account (choose it in their forms). Homework mode applies to everyone.": "Les limites ci-dessus donnent à chaque compte Windows son propre quota, compté d'après le temps propre de ce compte. Une limite définie ici pour un compte remplace la limite partagée pour cette application. Les groupes, les règles d'horaire et les règles de sites web peuvent aussi s'appliquer à un seul compte (choisissez-le dans leurs formulaires). Le mode devoirs s'applique à tout le monde.",
   "All accounts": "Tous les comptes",
   "Viewing account": "Compte affiché",
   "Whose time the Live, Today and Limits pages show, and who receives extra time you give. All accounts shows the busiest account for each app.": "De quel compte les pages En direct, Aujourd'hui et Limites montrent le temps, et qui reçoit le temps supplémentaire que vous accordez. « Tous les comptes » affiche le compte le plus actif pour chaque application.",
@@ -821,5 +820,12 @@
   "This link has expired or was already used.": "Ce lien a expiré ou a déjà été utilisé.",
   "The screen-time service is unavailable.": "Le service de temps d'écran est indisponible.",
   "The GameHost service is stopped. Screen-time control is unavailable.": "Le service GameHost est arrêté. Le contrôle du temps d'écran n'est pas disponible.",
-  "No screen-time status yet. Update GameHost or check the service log.": "Aucun statut de temps d'écran pour le moment. Mettez à jour GameHost ou vérifiez le journal du service."
+  "No screen-time status yet. Update GameHost or check the service log.": "Aucun statut de temps d'écran pour le moment. Mettez à jour GameHost ou vérifiez le journal du service.",
+  "Limits for everyone count": "Les limites pour tous comptent",
+  "for the whole PC": "pour tout le PC",
+  "for each account": "pour chaque compte",
+  "How the limits above are counted when the PC has several Windows accounts.": "Comment les limites ci-dessus sont comptées quand le PC a plusieurs comptes Windows.",
+  "For the whole PC: a 1-hour limit is 1 hour for all accounts together. For each account: every account gets its own hour, counted from its own time. Extra time you give while it counts for the whole PC is shared.": "Pour tout le PC : une limite d'1 heure vaut 1 heure pour tous les comptes ensemble. Pour chaque compte : chaque compte a sa propre heure, comptée avec son propre temps. Le temps supplémentaire accordé tant que le décompte se fait pour tout le PC est partagé.",
+  "Each account starts tomorrow, so nobody gets extra time today.": "Le décompte par compte commence demain, pour que personne n'ait de temps supplémentaire aujourd'hui.",
+  "A limit set here for one account replaces the shared limit for that app and always counts that account's own time. Groups, schedule rules and website rules can also be set for one account (choose it in their forms). Homework mode applies to everyone.": "Une limite définie ici pour un compte remplace la limite partagée pour cette application et compte toujours le temps propre à ce compte. Les groupes, les règles d'horaire et les règles de sites web peuvent aussi être définis pour un compte (choisissez-le dans leurs formulaires). Le mode devoirs s'applique à tous."
 }

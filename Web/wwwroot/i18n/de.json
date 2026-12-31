@@ -712,7 +712,6 @@
   "Tick the Windows accounts that app limits, groups, the schedule and homework mode do not apply to, for example your own. Their time is still recorded. PC Time and website rules are set separately.": "Haken Sie die Windows-Konten an, für die App-Limits, Gruppen, der Zeitplan und der Hausaufgabenmodus nicht gelten, zum Beispiel Ihr eigenes. Ihre Zeit wird weiterhin erfasst. PC-Zeit und Website-Regeln werden getrennt festgelegt.",
   "No Windows account is available (needs the GameHost service).": "Kein Windows-Konto verfügbar (benötigt den GameHost-Dienst).",
   "Everyone shares this group, or it counts only one Windows account's own time.": "Alle teilen sich diese Gruppe, oder sie zählt nur die Zeit eines einzelnen Windows-Kontos.",
-  "The limits above give every Windows account its own allowance, counted from that account's own time. A limit set here for one account replaces the shared limit for that app. Groups, schedule rules and website rules can also be set for one account (choose it in their forms). Homework mode applies to everyone.": "Die Limits oben geben jedem Windows-Konto sein eigenes Kontingent, gezählt nach der eigenen Zeit dieses Kontos. Ein hier für ein Konto festgelegtes Limit ersetzt das gemeinsame Limit für diese App. Gruppen, Zeitplanregeln und Website-Regeln können ebenfalls für ein einzelnes Konto gelten (im jeweiligen Formular auswählen). Der Hausaufgabenmodus gilt für alle.",
   "All accounts": "Alle Konten",
   "Viewing account": "Angezeigtes Konto",
   "Whose time the Live, Today and Limits pages show, and who receives extra time you give. All accounts shows the busiest account for each app.": "Wessen Zeit die Seiten Live, Heute und Limits zeigen und wer zusätzliche Zeit erhält, die Sie vergeben. „Alle Konten“ zeigt für jede App das aktivste Konto.",
@@ -821,5 +820,12 @@
   "This link has expired or was already used.": "Dieser Link ist abgelaufen oder wurde bereits verwendet.",
   "The screen-time service is unavailable.": "Der Bildschirmzeit-Dienst ist nicht verfügbar.",
   "The GameHost service is stopped. Screen-time control is unavailable.": "Der GameHost-Dienst ist gestoppt. Die Bildschirmzeit-Steuerung ist nicht verfügbar.",
-  "No screen-time status yet. Update GameHost or check the service log.": "Noch kein Bildschirmzeit-Status vorhanden. Aktualisieren Sie GameHost oder prüfen Sie das Dienstprotokoll."
+  "No screen-time status yet. Update GameHost or check the service log.": "Noch kein Bildschirmzeit-Status vorhanden. Aktualisieren Sie GameHost oder prüfen Sie das Dienstprotokoll.",
+  "Limits for everyone count": "Limits für alle zählen",
+  "for the whole PC": "für den ganzen PC",
+  "for each account": "für jedes Konto",
+  "How the limits above are counted when the PC has several Windows accounts.": "Wie die obigen Limits gezählt werden, wenn der PC mehrere Windows-Konten hat.",
+  "For the whole PC: a 1-hour limit is 1 hour for all accounts together. For each account: every account gets its own hour, counted from its own time. Extra time you give while it counts for the whole PC is shared.": "Für den ganzen PC: Ein Limit von 1 Stunde gilt für alle Konten zusammen 1 Stunde. Für jedes Konto: Jedes Konto bekommt seine eigene Stunde, gezählt nach der eigenen Zeit. Extrazeit, die Sie vergeben, solange für den ganzen PC gezählt wird, gilt für alle.",
+  "Each account starts tomorrow, so nobody gets extra time today.": "Jedes Konto gilt ab morgen, damit heute niemand zusätzliche Zeit bekommt.",
+  "A limit set here for one account replaces the shared limit for that app and always counts that account's own time. Groups, schedule rules and website rules can also be set for one account (choose it in their forms). Homework mode applies to everyone.": "Ein hier für ein Konto festgelegtes Limit ersetzt das gemeinsame Limit für diese App und zählt immer die eigene Zeit dieses Kontos. Gruppen, Zeitplanregeln und Website-Regeln können ebenfalls für ein Konto festgelegt werden (in deren Formularen auswählen). Der Hausaufgabenmodus gilt für alle."
 }

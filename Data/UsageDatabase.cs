@@ -1046,18 +1046,25 @@ public class UsageDatabase : IDisposable
         finally { _lock.Release(); }
     }
 
-    /// <summary>Today's seconds in an app by the busiest Windows account (what a limit counts); the shared total when no account is known.</summary>
+    /// <summary>
+    /// Today's seconds in an app as a limit for everyone counts them: the whole PC's total or, when limits count for
+    /// each account, the busiest Windows account's time (the shared total when no account is known).
+    /// </summary>
     public async Task<long> GetAppTodaySecondsAsync(string appName)
     {
+        var perAccountLimits = await IsSharedLimitsPerAccountActiveAsync();
         await _lock.WaitAsync();
         try
         {
             var date = MonitorAndControl.ScreenTime.ParentClock.Today.ToString("yyyy-MM-dd");
-            using var perAccount = _connection.CreateCommand();
-            perAccount.CommandText = "SELECT MAX(Seconds) FROM UserAppUsage WHERE AppName = @app AND Date = @date";
-            perAccount.Parameters.AddWithValue("@app", appName);
-            perAccount.Parameters.AddWithValue("@date", date);
-            if (await perAccount.ExecuteScalarAsync() is long busiest && busiest > 0) return busiest;
+            if (perAccountLimits)
+            {
+                using var perAccount = _connection.CreateCommand();
+                perAccount.CommandText = "SELECT MAX(Seconds) FROM UserAppUsage WHERE AppName = @app AND Date = @date";
+                perAccount.Parameters.AddWithValue("@app", appName);
+                perAccount.Parameters.AddWithValue("@date", date);
+                if (await perAccount.ExecuteScalarAsync() is long busiest && busiest > 0) return busiest;
+            }
 
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = "SELECT TotalSeconds FROM UsageRecords WHERE AppName = @app AND Date = @date";
@@ -1357,6 +1364,31 @@ public class UsageDatabase : IDisposable
     public Task SetExemptAccountsAsync(IEnumerable<string> sids) =>
         SetSettingAsync("LimitExemptAccounts", System.Text.Json.JsonSerializer.Serialize(sids.Distinct(StringComparer.OrdinalIgnoreCase).ToList()));
 
+    /// <summary>
+    /// What the parent chose for limits that apply to everyone: false (default) = one allowance for the whole PC,
+    /// true = every account gets its own allowance counted from its own usage.
+    /// </summary>
+    public async Task<bool> GetSharedLimitsPerAccountAsync() =>
+        await GetSettingAsync("SharedLimitsPerAccount", "false") == "true";
+
+    /// <summary>
+    /// Whether per-account counting applies right now. Turning it on starts the next day, so switching mid-day never
+    /// gives an account more time than it had; turning it off applies at once (the whole-PC total is never lower).
+    /// </summary>
+    public async Task<bool> IsSharedLimitsPerAccountActiveAsync()
+    {
+        if (!await GetSharedLimitsPerAccountAsync()) return false;
+        var since = await GetSettingAsync("SharedLimitsPerAccountSince", "");
+        return since != MonitorAndControl.ScreenTime.ParentClock.Today.ToString("yyyy-MM-dd");
+    }
+
+    public async Task SetSharedLimitsPerAccountAsync(bool perAccount)
+    {
+        if (await GetSharedLimitsPerAccountAsync() == perAccount) return;
+        await SetSettingAsync("SharedLimitsPerAccount", perAccount ? "true" : "false");
+        await SetSettingAsync("SharedLimitsPerAccountSince", perAccount ? MonitorAndControl.ScreenTime.ParentClock.Today.ToString("yyyy-MM-dd") : "");
+    }
+
     /// <summary>The parent's category choices: app name to a category, or "none".</summary>
     public async Task<Dictionary<string, string>> GetAppCategoriesAsync()
     {
@@ -1386,6 +1418,7 @@ public class UsageDatabase : IDisposable
         snapshot.HomeworkApps = await GetHomeworkAppsAsync();
         snapshot.AlwaysAllowed = await GetAlwaysAllowedAppsAsync();
         snapshot.ExemptAccounts = await GetExemptAccountsAsync();
+        snapshot.SharedLimitsPerAccount = await GetSharedLimitsPerAccountAsync();
         snapshot.Categories = await GetAppCategoriesAsync();
         snapshot.AllowOnly = await GetSettingAsync("SiteAllowOnly", "false") == "true";
         snapshot.SafeBrowsing = await GetSettingAsync("SafeBrowsing", "false") == "true";
@@ -1410,6 +1443,7 @@ public class UsageDatabase : IDisposable
         await SetHomeworkAppsAsync(snapshot.HomeworkApps);
         await SetAlwaysAllowedAppsAsync(snapshot.AlwaysAllowed);
         await SetExemptAccountsAsync(snapshot.ExemptAccounts);
+        await SetSharedLimitsPerAccountAsync(snapshot.SharedLimitsPerAccount);
         await SetAppCategoriesAsync(snapshot.Categories);
         await SetSettingAsync("SiteAllowOnly", snapshot.AllowOnly ? "true" : "false");
         await SetSettingAsync("SafeBrowsing", snapshot.SafeBrowsing ? "true" : "false");

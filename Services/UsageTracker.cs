@@ -101,7 +101,7 @@ public class UsageTracker : IDisposable
         if (!string.IsNullOrEmpty(userSid) && userSid != AccountIdentity.CurrentSid)
             pending.Clear();
 
-        // The busiest single account per app: a limit counts each account's own time, not the combined total.
+        // The busiest single account per app: with per-account limits a limit counts each account's own time, not the combined total.
         var perApp = new Dictionary<(string App, string Sid), long>();
         foreach (var u in perAccount)
         {
@@ -136,7 +136,8 @@ public class UsageTracker : IDisposable
             existing.TotalSeconds += item.ForegroundSeconds + item.BackgroundSeconds;
         }
 
-        if (string.IsNullOrEmpty(userSid))
+        // Only when limits are counted for each account; otherwise the whole PC's total is what a limit counts.
+        if (string.IsNullOrEmpty(userSid) && await _db.IsSharedLimitsPerAccountActiveAsync())
             foreach (var record in usage)
                 if (highest.TryGetValue(record.AppName.ToLowerInvariant(), out var seconds))
                     record.HighestAccountSeconds = seconds;
